@@ -1,8 +1,10 @@
-<h1 align="center">WhatsApp AI Receptionist</h1>
+# WhatsApp AI Receptionist
 
-**Your clients are messaging you on WhatsApp anyway. This bot answers them.**
+AI bot that answers WhatsApp messages, checks calendar availability, and books appointments.
 
-Service businesses -- dentists, nutritionists, physiotherapists, salons -- lose bookings because nobody picks up the phone at 11pm. Clients message on WhatsApp, get no reply, and book elsewhere. The AI receptionist handles the conversation, checks real-time availability, and books directly into Google Calendar. No app to install, no portal to learn. Just WhatsApp.
+Built for service businesses (dentists, salons, clinics, etc.) that get WhatsApp messages after hours and lose bookings.
+
+**Stack:** FastAPI · Claude (Anthropic) · WhatsApp Cloud API · Google Calendar
 
 ![Python](https://img.shields.io/badge/Python-3.12+-blue)
 ![Tests](https://github.com/martin-minghetti/whatsapp-ai-receptionist/actions/workflows/tests.yml/badge.svg)
@@ -10,137 +12,91 @@ Service businesses -- dentists, nutritionists, physiotherapists, salons -- lose 
 
 ---
 
-## What it does
+## Features
 
-| Capability | How |
+| Feature | Detail |
 |---|---|
-| **Conversational booking** | Natural language via WhatsApp, powered by Claude |
-| **Real-time availability** | Google Calendar integration with slot locking |
-| **Full lifecycle** | Create, cancel, and modify appointments |
-| **Voice messages** | Audio transcribed via OpenAI Whisper |
-| **Smart dates** | "tomorrow", "next Wednesday", "next week" resolved to real dates |
-| **Reminders** | Automated WhatsApp messages 24h before appointments |
-| **Payments** | Optional Mercado Pago integration with checkout links |
-| **Multi-client ready** | YAML config + knowledge base per business, no code changes |
-| **Resilient state** | Redis in production, in-memory fallback for development |
+| Book / cancel / modify | Natural language over WhatsApp |
+| Live availability | Google Calendar + slot locking |
+| Voice messages | Transcribed with OpenAI Whisper |
+| Smart dates | Resolves "tomorrow", "next Wednesday", etc. |
+| Reminders | WhatsApp message 24h before appointment |
+| Payments (optional) | Mercado Pago checkout links |
+| Multi-business | Edit YAML + knowledge file — no code changes |
+| State | Redis in production; in-memory locally |
 
 ---
 
-## Screenshots
+## Prerequisites
 
-### Booking flow
-A client books a dental cleaning in natural language. The bot checks real-time availability, presents open slots, and confirms the appointment in Google Calendar.
-
-![Booking flow](public/screenshots/booking-flow.png)
-
-### Cancellation flow
-The bot finds the existing appointment, checks the cancellation policy (24h rule), and cancels with no fee.
-
-![Cancellation flow](public/screenshots/cancel-flow.png)
-
----
-
-## How it works
-
-```
-Client sends WhatsApp message
-        │
-        ▼
-┌─────────────────┐
-│  FastAPI webhook │ ◄── validates HMAC signature
-└────────┬────────┘
-         │
-         ▼
-┌─────────────────┐     ┌──────────────┐
-│   Claude AI     │ ◄───│  Knowledge   │
-│  (conversation) │     │  base + config│
-└────────┬────────┘     └──────────────┘
-         │
-         │ extracts structured intent
-         ▼
-   ┌─────┴──────┐
-   │            │
-   ▼            ▼
-┌──────┐  ┌──────────┐
-│ Book │  │ Cancel/  │
-│      │  │ Modify   │
-└──┬───┘  └────┬─────┘
-   │           │
-   ▼           ▼
-┌─────────────────┐
-│ Google Calendar  │ ◄── real-time availability check
-└────────┬────────┘
-         │
-         ▼
-   Confirmation via WhatsApp
-```
+| Need | Why |
+|---|---|
+| Python 3.12+ | Runtime |
+| Anthropic API key | Claude conversation + intent |
+| Meta WhatsApp Cloud API | Send/receive messages |
+| Google service account (optional) | Calendar booking |
+| ngrok (local only) | Expose webhook to Meta |
+| Redis (optional) | Production conversation history |
 
 ---
 
-## Design principles
+## Setup (step by step)
 
-- **No frameworks for the sake of frameworks.** Plain FastAPI with direct Anthropic SDK calls. No LangChain, no LangGraph. The problem is solved by ~50 lines of direct API calls.
-- **Config-driven, not code-driven.** New clients are onboarded by editing `config.yaml` and `knowledge/client.txt`. No code changes, no admin panel.
-- **Works offline from Redis.** Every stateful component has a Redis backend and an in-memory fallback. Run locally with zero infrastructure.
-- **Dates are pre-calculated.** LLMs are bad at date math. The system prompt injects the next 5 available booking dates on every request. Zero date hallucination.
+### 1. Install dependencies
 
-See [DECISIONS.md](DECISIONS.md) for the full rationale behind each technical choice.
-
----
-
-## Quick start
-
-### 1. Clone and install
+**macOS / Linux**
 
 ```bash
-git clone https://github.com/martin-minghetti/whatsapp-ai-receptionist.git
 cd whatsapp-ai-receptionist
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Configure
+**Windows (PowerShell)**
+
+```powershell
+cd whatsapp-ai-receptionist
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+### 2. Create `.env`
 
 ```bash
 cp .env.example .env
-# Edit .env with your API keys
 ```
 
-Required:
-- `ANTHROPIC_API_KEY` -- [Get one here](https://console.anthropic.com/)
-- `WHATSAPP_ACCESS_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` + `WHATSAPP_APP_SECRET` -- [Meta Developer Portal](https://developers.facebook.com/)
-- `WHATSAPP_VERIFY_TOKEN` -- any string you choose (must match webhook config)
+Windows:
 
-For booking (optional):
-- `GOOGLE_SERVICE_ACCOUNT_JSON` -- base64-encoded Google service account credentials
-- `GOOGLE_CALENDAR_ID` + `GOOGLE_CALENDAR_OWNER_EMAIL`
-
-Edit `config.yaml` with your business details and `knowledge/client.txt` with your knowledge base.
-
-### 3. Run
-
-```bash
-uvicorn core.main:app --reload
+```powershell
+Copy-Item .env.example .env
 ```
 
-### 4. Expose for WhatsApp
+Fill in keys:
 
-Use [ngrok](https://ngrok.com/) for local development:
+| Variable | Required | Where to get it |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | Yes | [console.anthropic.com](https://console.anthropic.com/) |
+| `WHATSAPP_ACCESS_TOKEN` | Yes | [Meta Developer Portal](https://developers.facebook.com/) → WhatsApp |
+| `WHATSAPP_PHONE_NUMBER_ID` | Yes | Same Meta app |
+| `WHATSAPP_APP_SECRET` | Yes | Meta app settings (HMAC verify) |
+| `WHATSAPP_VERIFY_TOKEN` | Yes | Any string you choose — must match Meta webhook |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | If booking on | Base64-encoded service account JSON |
+| `GOOGLE_CALENDAR_ID` | If booking on | Calendar settings |
+| `GOOGLE_CALENDAR_OWNER_EMAIL` | If booking on | Calendar owner email |
+| `REDIS_URL` | No | Default `redis://localhost:6379` |
+| `INTERNAL_SECRET` | Deploy | Protects reminder endpoint |
 
-```bash
-ngrok http 8000
-```
+### 3. Business config
 
-Set the webhook URL in [Meta Developer Portal](https://developers.facebook.com/) -> WhatsApp -> Configuration:
-- Callback URL: `https://your-ngrok-url.ngrok.io/webhook`
-- Verify token: same as your `WHATSAPP_VERIFY_TOKEN`
+Edit two files — no code changes needed:
 
----
+1. **`config.yaml`** — business name, timezone, hours, services, locations, modules on/off
+2. **`knowledge/client.txt`** — free-text FAQ / policy text for the AI receptionist
 
-## Configuration
-
-### config.yaml
+Example `config.yaml` shape:
 
 ```yaml
 client:
@@ -148,9 +104,9 @@ client:
   timezone: "America/New_York"
 
 modules:
-  booking: true      # Enable appointment scheduling
-  payments: false    # Enable Mercado Pago payments
-  reminders: true    # Enable 24h reminders
+  booking: true
+  payments: false
+  reminders: true
 
 booking:
   business_hours:
@@ -159,51 +115,109 @@ booking:
   services:
     - name: "Cleaning"
       duration_minutes: 30
-      price: 15000
-    - name: "Consultation"
-      duration_minutes: 45
-      price: 20000
+      price: 150
   locations:
     - name: "Main Office"
       address: "123 Main St"
       days: ["monday", "tuesday", "wednesday", "thursday", "friday"]
 ```
 
-### knowledge/client.txt
+### 4. Run the server
 
-Free-text knowledge base about the business. The AI uses this to answer questions. Write it like you'd explain the business to a new receptionist.
+```bash
+uvicorn core.main:app --reload
+```
+
+App listens on `http://localhost:8000`.
+
+### 5. Connect WhatsApp (local)
+
+1. Start tunnel:
+
+```bash
+ngrok http 8000
+```
+
+2. In Meta Developer Portal → WhatsApp → Configuration:
+   - **Callback URL:** `https://YOUR-NGROK-URL.ngrok.io/webhook`
+   - **Verify token:** same value as `WHATSAPP_VERIFY_TOKEN` in `.env`
+
+3. Subscribe to message webhooks. Send a WhatsApp message to your test number.
 
 ---
 
-## Testing
+## How it works
+
+```
+WhatsApp message
+      │
+      ▼
+FastAPI webhook ── HMAC signature check
+      │
+      ▼
+Claude AI ◄── knowledge/client.txt + config.yaml
+      │
+      ├── book ────────┐
+      ├── cancel       │
+      └── modify ──────┤
+                       ▼
+              Google Calendar
+                       │
+                       ▼
+              WhatsApp reply
+```
+
+Design notes (see [DECISIONS.md](DECISIONS.md)):
+
+- Plain FastAPI + Anthropic SDK (no LangChain)
+- Config/knowledge files onboard a new business
+- In-memory fallback when Redis is down
+- Next booking dates injected into the prompt (avoids LLM date mistakes)
+
+---
+
+## Screenshots
+
+**Booking** — client asks for a cleaning; bot offers slots and books Calendar.
+
+![Booking flow](public/screenshots/booking-flow.png)
+
+**Cancel** — finds appointment, enforces 24h policy, cancels.
+
+![Cancellation flow](public/screenshots/cancel-flow.png)
+
+---
+
+## Tests
 
 ```bash
 pytest tests/ -v
 ```
 
-42 tests covering all modules -- webhook handling, AI intent extraction, calendar operations, payment flows, reminders, and configuration.
+Covers webhook, AI intent, calendar, payments, reminders, and config.
 
 ---
 
 ## Deploy
 
-### Railway (recommended)
+### Railway
 
-The repo includes `railway.toml` ready to go:
+Repo includes `railway.toml`:
 
 ```bash
 railway up
 ```
 
-Set environment variables in Railway dashboard. Add a cron job for reminders:
-```
-curl -X POST https://your-app.railway.app/internal/send-reminders \
+Set the same env vars in the Railway dashboard.
+
+Reminders cron (hit every hour or so):
+
+```bash
+curl -X POST https://YOUR-APP.railway.app/internal/send-reminders \
   -H "X-Internal-Secret: $INTERNAL_SECRET"
 ```
 
-### Other platforms
-
-Any platform that runs Python + FastAPI works. The app starts with:
+### Any host
 
 ```bash
 uvicorn core.main:app --host 0.0.0.0 --port $PORT
@@ -211,51 +225,32 @@ uvicorn core.main:app --host 0.0.0.0 --port $PORT
 
 ---
 
-## Architecture
+## Project layout
 
 ```
 whatsapp-ai-receptionist/
 ├── core/
-│   ├── main.py          # FastAPI app, webhook handlers, intent routing
-│   ├── ai.py            # Claude integration, system prompt, intent extraction
+│   ├── main.py          # FastAPI app, webhooks, routing
+│   ├── ai.py            # Claude + intent extraction
 │   ├── whatsapp.py      # WhatsApp Cloud API client
-│   ├── transcribe.py    # Whisper audio transcription
-│   ├── history.py       # Conversation history (Redis / in-memory)
-│   └── phone.py         # Phone number normalization
+│   ├── transcribe.py    # Whisper audio
+│   ├── history.py       # Conversation history (Redis / memory)
+│   └── phone.py         # Phone normalization
 ├── config/
-│   └── loader.py        # YAML config with ${ENV_VAR} substitution
+│   └── loader.py        # YAML + ${ENV_VAR} substitution
 ├── modules/
 │   ├── booking/
-│   │   └── calendar.py  # Google Calendar with slot locking
+│   │   └── calendar.py  # Google Calendar + slot lock
 │   └── payments/
-│       └── mercadopago.py  # Mercado Pago checkout + webhook
+│       └── mercadopago.py
 ├── reminders/
-│   └── scheduler.py     # 24h reminder sender
+│   └── scheduler.py     # 24h WhatsApp reminders
 ├── knowledge/
 │   └── client.txt       # Business knowledge base
-├── config.yaml          # Per-client configuration
-└── tests/               # 42 tests, full coverage
+├── config.yaml          # Per-business settings
+├── .env.example         # Env template
+└── tests/
 ```
-
----
-
-## Contributing
-
-Contributions are welcome. The codebase is intentionally small and direct -- please keep it that way.
-
-1. Fork the repo
-2. Create a feature branch (`git checkout -b feature/your-feature`)
-3. Make sure tests pass (`pytest tests/ -v`)
-4. Open a pull request
-
-No issue template, no CLA. Just describe what you changed and why.
-
----
-
-## Community
-
-- **Issues**: [GitHub Issues](https://github.com/martin-minghetti/whatsapp-ai-receptionist/issues) -- bug reports, feature requests, questions
-- **Discussions**: [GitHub Discussions](https://github.com/martin-minghetti/whatsapp-ai-receptionist/discussions) -- ideas, show & tell, general chat
 
 ---
 
